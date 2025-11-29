@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Entry Manager</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+            padding: 40px;
+            width: 100%;
+            max-width: 500px;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 30px;
+            text-align: center;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 30px;
+        }
+
+        #entryInput {
+            flex: 1;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 5px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+
+        #entryInput:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        #addBtn {
+            padding: 12px 30px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        #addBtn:hover {
+            background: #5568d3;
+        }
+
+        #addBtn:active {
+            transform: scale(0.98);
+        }
+
+        .entries-list {
+            list-style: none;
+        }
+
+        .entry-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px;
+            background: #f5f5f5;
+            border-radius: 5px;
+            margin-bottom: 10px;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .entry-text {
+            color: #333;
+            flex: 1;
+            word-break: break-word;
+        }
+
+        .delete-btn {
+            background: #ff6b6b;
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background 0.3s;
+            margin-left: 10px;
+        }
+
+        .delete-btn:hover {
+            background: #ff5252;
+        }
+
+        .empty-message {
+            text-align: center;
+            color: #999;
+            padding: 20px;
+            font-style: italic;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Entry Manager</h1>
+        
+        <div class="input-group">
+            <input 
+                type="text" 
+                id="entryInput" 
+                placeholder="Enter something..."
+                autocomplete="off"
+            >
+            <button id="addBtn">Add Entry</button>
+        </div>
+
+        <ul class="entries-list" id="entriesList">
+            {% if entries %}
+                {% for entry in entries %}
+                    <li class="entry-item" data-id="{{ entry.id }}">
+                        <span class="entry-text">{{ entry.text }}</span>
+                        <button class="delete-btn" onclick="deleteEntry({{ entry.id }})">Delete</button>
+                    </li>
+                {% endfor %}
+            {% else %}
+                <li class="empty-message">No entries yet. Add one to get started!</li>
+            {% endif %}
+        </ul>
+    </div>
+
+    <script>
+        const entryInput = document.getElementById('entryInput');
+        const addBtn = document.getElementById('addBtn');
+        const entriesList = document.getElementById('entriesList');
+
+        // Add entry when button is clicked
+        addBtn.addEventListener('click', addEntry);
+
+        // Add entry when Enter key is pressed
+        entryInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                addEntry();
+            }
+        });
+
+        async function addEntry() {
+            const text = entryInput.value.trim();
+
+            if (!text) {
+                alert('Please enter something!');
+                return;
+            }
+
+            try {
+                const response = await fetch('/add', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ text: text })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    // Remove empty message if it exists
+                    const emptyMsg = entriesList.querySelector('.empty-message');
+                    if (emptyMsg) {
+                        emptyMsg.remove();
+                    }
+
+                    // Create and add new entry
+                    const li = document.createElement('li');
+                    li.className = 'entry-item';
+                    li.setAttribute('data-id', data.entry.id);
+                    li.innerHTML = `
+                        <span class="entry-text">${escapeHtml(data.entry.text)}</span>
+                        <button class="delete-btn" onclick="deleteEntry(${data.entry.id})">Delete</button>
+                    `;
+                    entriesList.appendChild(li);
+
+                    // Clear input
+                    entryInput.value = '';
+                    entryInput.focus();
+                } else {
+                    alert('Error: ' + data.error);
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                alert('An error occurred while adding the entry');
+            }
+        }
+
+        async function deleteEntry(id) {
+            try {
+                const response = await fetch(`/delete/${id}`, {
+                    method: 'POST'
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    // Remove entry from DOM
+                    const entryElement = entriesList.querySelector(`[data-id="${id}"]`);
+                    if (entryElement) {
+                        entryElement.remove();
+                    }
+
+                    // Show empty message if no entries left
+                    if (entriesList.children.length === 0) {
+                        const emptyMsg = document.createElement('li');
+                        emptyMsg.className = 'empty-message';
+                        emptyMsg.textContent = 'No entries yet. Add one to get started!';
+                        entriesList.appendChild(emptyMsg);
+                    }
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                alert('An error occurred while deleting the entry');
+            }
+        }
+
+        // Helper function to escape HTML and prevent XSS
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+    </script>
+</body>
+</html>
